@@ -72,7 +72,7 @@ const decided=g=>g.cards.every(c=>M[c.p]);
 const suggest=g=>Object.fromEntries(g.cards.map(c=>[c.p,c.rm?'remove':'keep']));
 function sum(){
   const s=new Map;for(const g of G)for(const c of g.cards)if(M[c.p]==='remove')s.set(c.p,c.s);
-  $('sum').textContent=`${G.filter(g=>!decided(g)).length} of ${G.length} groups left · ${s.size} files marked for removal${s.size?', '+size([...s.values()].reduce((a,b)=>a+b,0)):''}`;
+  $('sum').textContent=`${G.filter(g=>!decided(g)).length} of ${G.length} groups left · ${s.size} file${s.size===1?'':'s'} marked for removal${s.size?', '+size([...s.values()].reduce((a,b)=>a+b,0)):''}`;
   for(const b of $('tabs').children)b.textContent=`${TABS[b.dataset.k][0]} (${G.filter(g=>g.k===b.dataset.k&&!decided(g)).length})`;
   const n=todo().length;$('all').hidden=tab!=='same';$('all').disabled=!n;$('all').textContent=n?`Accept ${n} suggestions`:'No suggestions left';
 }
