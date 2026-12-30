@@ -12,6 +12,10 @@ The model files are not in this repository and are not hosted on the page. Model
 - `indexer/build.py` merges identical files into one entry, works out the creator (readme, then file name, then folder) and writes `docs/`.
 - `run.sh` does both every night and pushes if something changed.
 
+## Duplicates
+
+`indexer/check.py` tests every archive for damage and `indexer/review.py` groups redundant files. `review/` is a small private web page for marking what to keep; it is not part of the public site. `indexer/apply.py` then moves the marked files to a holding folder with an undo log. It never deletes, and it refuses to move a certain duplicate unless a full copy stays.
+
 ## Fixing an entry
 
 Add it to `overrides.json` under its full SHA-256 (or set ID):

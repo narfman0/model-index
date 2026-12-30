@@ -114,6 +114,7 @@ function detail(){
   const row=(k,...v)=>rows.push(E('dt',{textContent:k}),E('dd',{},...v));
   const how={readme:'from its readme',file:'from the file name',folder:'from the folder name','set by hand':''}[x.h];
   row('Creator',x.c?x.c+(how?` (${how})`:''):'Unknown');
+  if(x.a)row('Also credited',x.a.join(', '));
   if(x.o)row('Original title',x.o);
   if(x.u)row('Source',E('a',{href:x.u,textContent:x.u.replace(/^https?:\/\/(www\.)?/,''),rel:'noopener',target:'_blank'}));
   if(x.l)row('License',LIC[x.l.toLowerCase()]||x.l);
@@ -141,7 +142,7 @@ $('g').onchange=()=>{folders();creators();go()};$('f').onchange=()=>{creators();
   try{
     const get=async n=>{const r=await fetch(n);if(!r.ok)throw Error(r.status);return r.json()};
     D=await get('catalog.json');
-    for(const x of D)x.q=flat([x.t,x.o,x.c,x.f,x.g,...x.p].filter(Boolean).join(' '))+' '+x.id;
+    for(const x of D)x.q=flat([x.t,x.o,x.c,x.f,x.g,...(x.a||[]),...x.p].filter(Boolean).join(' '))+' '+x.id;
     options($('g'),'All collections',tally(D,'g'));folders();creators();go();detail();
     F=await get('files.json');
     for(const x of D){const l=F[x.id.slice(0,20)];if(l)x.i=flat(l.map(f=>f[0]).join(' '))+' '+l.map(f=>typeof f[2]==='string'?f[2]:'').join(' ')}

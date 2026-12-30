@@ -1,0 +1,12 @@
+# Private, LAN only. Expects the layout described in run.sh.
+services:
+  model-review:
+    image: python:3.13-alpine
+    container_name: model-review
+    restart: unless-stopped
+    user: "1000:1000"
+    command: python /repo/review/server.py
+    ports: ["5110:8000"]
+    volumes:
+      - ../:/repo:ro
+      - ../../review:/out

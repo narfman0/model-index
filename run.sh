@@ -10,12 +10,14 @@ export GIT_SSH_COMMAND="ssh -i $D/ssh/id_ed25519 -o IdentitiesOnly=yes"
 git pull -q --rebase
 box() {
   docker run --rm --network none --user "$(id -u):$(id -g)" --cpus 6 --memory 6g \
-    -v "$ART:/art:ro" -v "$D/cache:/cache" -v "$D/repo:/repo" model-index nice python "/repo/indexer/$1"
+    -v "$ART:/art:ro" -v "$D/cache:/cache" -v "$D/repo:/repo" -v "$D/review:/out" model-index nice python "/repo/indexer/$1"
 }
 date
 box scan.py 2>&1 | grep -v "WARN|"
 box build.py
-git add docs
+box check.py
+box review.py
+git add docs overrides.json
 if git diff --cached --quiet; then echo "no changes"; exit 0; fi
 git commit -qm "Update index: $(python3 -c 'import json;print(len(json.load(open("docs/catalog.json"))))') entries"
 git push -q

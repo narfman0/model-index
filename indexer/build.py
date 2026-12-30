@@ -204,7 +204,7 @@ def main():
             id=sha, t=o.get("title") or name,
             o=title or alt, g=GAMES.get(bits[0], bits[0]), f=bits[1] if len(bits) > 2 or parts is not None and len(bits) > 1 else "",
             p=paths, s=size, d=time.strftime("%Y-%m-%d", time.gmtime(mtime)), c=who, h=how, u=link, l=lic,
-            k=kind, th=thumbs, n=len(files) or 1, e=err, _files=files, _parts=parts))
+            a=o.get("also", []), k=kind, th=thumbs, n=len(files) or 1, e=err, _files=files, _parts=parts))
 
     for sha, paths in archives.items():
         r = rec(sha)
@@ -260,9 +260,6 @@ def main():
     if len(items) < 100:
         sys.exit(f"only {len(items)} entries: refusing to publish")
 
-    # Models inside, for finding overlaps: written to the cache, not published.
-    overlaps(items)
-
     os.makedirs(f"{DOCS}/thumbs", exist_ok=True)
     want = {t for i in items for t in i["th"]} | {f"{s}-0" for i in items for _, _, s, n in i["_parts"] or [] if n}
     short = lambda t: t[:20] + t[64:]
@@ -303,26 +300,6 @@ def main():
     for i in items:
         if not i["th"]:
             print("NO THUMB", i["p"][0], "|", i.get("e", ""))
-
-
-def overlaps(items):
-    sets = {}
-    for i in items:
-        s = {(f[1], f[2]) for f in i["_files"] if ext(f[0]) in MODEL and f[1] > 5000 and f[2]}
-        if s:
-            sets[i["id"]] = s
-    inv = collections.defaultdict(set)
-    for k, s in sets.items():
-        for m in s:
-            inv[m].add(k)
-    out = []
-    for k, s in sets.items():
-        over = set.intersection(*(inv[m] for m in s)) - {k}
-        if over:
-            out.append({"id": k, "inside": sorted(o for o in over if len(sets[o]) > len(s)),
-                        "same": sorted(o for o in over if len(sets[o]) == len(s))})
-    with open(f"{CACHE}/overlaps.json", "w") as f:
-        json.dump(out, f)
 
 
 if __name__ == "__main__":

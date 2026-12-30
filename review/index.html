@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Duplicate review</title>
+<style>
+:root{color-scheme:dark;--bg:#17181b;--panel:#222429;--tile:#26282e;--line:#3a3d44;--text:#e4e4e2;--dim:#a0a3aa;--accent:#e08a70;--keep:#7fbf8e;--rm:#e5737a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);padding:14px 20px 12px;border-bottom:1px solid var(--line);z-index:2}
+.top{display:flex;gap:4px 16px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
+h1{font-size:18px;margin:0}#sum{color:var(--dim)}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.gap{flex:1}
+#about{margin:0;padding:16px 20px 0;color:var(--dim);max-width:80ch}
+main{padding:0 20px 40px}
+section{padding:20px 0;border-bottom:1px solid var(--line)}
+.gh{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.gh h2{font-size:15px;margin:0}.gh span{color:var(--dim);font-size:13px}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;min-width:0}
+.card[data-m=keep]{border-color:var(--keep)}.card[data-m=remove]{border-color:var(--rm)}
+.card[data-m=remove] .pics{opacity:.4}
+.pics{display:grid;grid-template-columns:2fr 1fr;gap:4px;aspect-ratio:3/2}
+.pics img,.pics div{width:100%;height:100%;min-height:0;object-fit:contain;background:var(--tile);border-radius:4px;display:block}
+.pics :first-child{grid-row:span 2}.pics.solo{grid-template-columns:1fr}
+.fn{font-weight:600;font-size:14px;margin:10px 0 0;overflow-wrap:anywhere}
+.card p{margin:2px 0 0;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.card .who{color:var(--text)}.card .note{color:var(--accent);margin-top:6px}
+.pick{display:flex;gap:8px;margin-top:auto;padding-top:10px}.pick button{flex:1}
+.pick [aria-pressed=true][data-v=keep]{border-color:var(--keep);color:var(--keep)}
+.pick [aria-pressed=true][data-v=remove]{border-color:var(--rm);color:var(--rm)}
+a{color:var(--accent)}
+#msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 16px;display:flex;gap:12px;align-items:center;max-width:calc(100vw - 24px)}
+#msg[hidden]{display:none}
+@media(max-width:700px){header{position:static}header,#about{padding-left:14px;padding-right:14px}main{padding:0 14px 40px}}
+</style>
+</head>
+<body>
+<header>
+<div class="top"><h1>Duplicate review</h1><span id="sum" role="status">Loading</span></div>
+<div class="bar"><span id="tabs" class="bar"></span><select id="f" aria-label="Folder"></select><select id="show" aria-label="Show"><option value="todo">Not decided yet</option><option value="">All groups</option><option value="rm">Marked for removal</option></select><span class="gap"></span><button id="all" type="button"></button></div>
+</header>
+<p id="about"></p>
+<main id="m"></main>
+<div id="msg" role="status" hidden><span></span><button type="button">Undo</button></div>
+<script>
+const $=i=>document.getElementById(i);
+const E=(t,p={},...k)=>{const {data,...r}=p,e=Object.assign(document.createElement(t),r);Object.assign(e.dataset,data||{});e.append(...k.filter(x=>x!=null));return e};
+const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?Math.round(b/1e6)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
+const TABS={same:['Certain duplicates','Every model file in the copies suggested for removal is also in the one suggested to keep, checked by size and checksum. Different readmes or pictures may be lost from the library; creator names are carried over.'],
+version:['Possible versions','These share a source page or part names, but the files differ. They may be a newer version, a lower-detail copy or a deliberate variant, so there is no suggestion.'],
+damaged:['Damaged','Part of the archive can\'t be read, usually from an incomplete download. You may want to download these again before removing them.']};
+let G=[],M={},tab='same',at=0,list=[],undo=null;
+
+async function save(marks,text){
+  const before={};for(const p in marks){before[p]=M[p]??null;if(marks[p])M[p]=marks[p];else delete M[p]}
+  sum();
+  try{const r=await fetch('/decide',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(marks)});if(!r.ok)throw 0}
+  catch{for(const p in before){if(before[p])M[p]=before[p];else delete M[p]}sum();draw();return say("Couldn't save that. Check the connection and try again.")}
+  if(text){undo=before;say(text,true)}
+}
+let timer;function say(t,u){$('msg').hidden=false;$('msg').firstChild.textContent=t;$('msg').lastChild.hidden=!u;clearTimeout(timer);timer=setTimeout(()=>$('msg').hidden=true,8000)}
+$('msg').lastChild.onclick=async()=>{$('msg').hidden=true;await save(undo);draw()};
+
+const decided=g=>g.cards.every(c=>M[c.p]);
+const suggest=g=>Object.fromEntries(g.cards.map(c=>[c.p,c.rm?'remove':'keep']));
+function sum(){
+  const s=new Map;for(const g of G)for(const c of g.cards)if(M[c.p]==='remove')s.set(c.p,c.s);
+  $('sum').textContent=`${G.filter(g=>!decided(g)).length} of ${G.length} groups left · ${s.size} files marked for removal, ${size([...s.values()].reduce((a,b)=>a+b,0)||0)}`;
+  for(const b of $('tabs').children)b.textContent=`${TABS[b.dataset.k][0]} (${G.filter(g=>g.k===b.dataset.k&&!decided(g)).length})`;
+  const n=todo().length;$('all').hidden=tab!=='same';$('all').disabled=!n;$('all').textContent=n?`Accept ${n} suggestions`:'No suggestions left';
+}
+const inFolder=()=>G.filter(g=>g.k===tab&&(!$('f').value||g.f===$('f').value));
+const todo=()=>inFolder().filter(g=>g.k==='same'&&!g.cards.some(c=>M[c.p]));
+
+function group(g){
+  const el=E('section'),row=E('div',{className:'row'});
+  const paint=()=>[...row.children].forEach((c,i)=>{const m=M[g.cards[i].p]||'';c.dataset.m=m;c.querySelectorAll('.pick button').forEach(b=>b.ariaPressed=String(b.dataset.v===m))});
+  const set=async(c,v)=>{
+    const left=g.cards.filter(x=>x!==c&&M[x.p]!=='remove').length;
+    if(g.k==='same'&&v==='remove'&&!left)return say('Keep at least one copy in this group.');
+    const p=save({[c.p]:M[c.p]===v?null:v});paint();await p;paint()};
+  for(const c of g.cards){
+    const bits=c.p.replace(/\/$/,'').split('/'),name=bits.pop();
+    const pics=c.th.length?c.th.map(t=>E('img',{src:`thumbs/${t.slice(0,2)}/${t}.webp`,alt:'',loading:'lazy'})):[E('div')];
+    row.append(E('article',{className:'card'},E('div',{className:'pics'+(pics.length<2?' solo':'')},...pics),
+      E('h3',{className:'fn',textContent:name+(c.set?'/':'')}),E('p',{textContent:bits.slice(1).join(' / ')||bits[0]}),
+      E('p',{className:'who'},c.c||'Unknown creator',c.u?' · ':null,c.u?E('a',{href:c.u,target:'_blank',rel:'noopener',textContent:'source'}):null),
+      E('p',{textContent:`${size(c.s)} · ${c.n} model file${c.n===1?'':'s'}${c.x?`, ${c.x} other`:''} · ${c.d}`}),
+      ...c.note.map(n=>E('p',{className:'note',textContent:n})),
+      E('div',{className:'pick'},...['keep','remove'].map(v=>E('button',{type:'button',data:{v},textContent:(v==='keep'?'Keep':'Remove')+(g.k==='same'&&(v==='remove')===c.rm?' (suggested)':''),onclick:()=>set(c,v)})))));
+  }
+  const whole=async(marks)=>{const p=save(marks,'Saved.');paint();await p;paint()};
+  el.append(E('div',{className:'gh'},E('h2',{textContent:g.f}),E('span',{textContent:g.k==='same'?`Saves ${size(g.save)}`:g.why?`Grouped by ${g.why}`:''}),E('span',{className:'gap'}),
+    g.k==='same'?E('button',{type:'button',textContent:'Use suggestion',onclick:()=>whole(suggest(g))}):null,
+    E('button',{type:'button',textContent:'Keep all',onclick:()=>whole(Object.fromEntries(g.cards.map(c=>[c.p,'keep'])))})),row);
+  paint();return el;
+}
+function fill(){while(at<list.length&&(at<6||scrollY+innerHeight>document.documentElement.scrollHeight-1800)){$('m').append(group(list[at++]))}}
+function draw(){
+  const s=$('show').value;list=inFolder().filter(g=>!s||(s==='todo'?!decided(g):g.cards.some(c=>M[c.p]==='remove')));
+  at=0;$('m').replaceChildren();$('about').textContent=TABS[tab][1];
+  if(!list.length)$('m').append(E('p',{textContent:s==='todo'?'Nothing left to decide here.':'No groups match.'}));
+  sum();fill();
+}
+addEventListener('scroll',fill,{passive:true});addEventListener('resize',fill);
+function folders(){const cur=$('f').value,l=[...new Set(G.filter(g=>g.k===tab).map(g=>g.f))].sort();$('f').replaceChildren(E('option',{value:'',textContent:'All folders'}),...l.map(v=>E('option',{value:v,textContent:v})));$('f').value=l.includes(cur)?cur:''}
+$('f').onchange=$('show').onchange=()=>{scrollTo(0,0);draw()};
+$('all').onclick=async()=>{const t=todo(),m=Object.assign({},...t.map(suggest));await save(m,`Accepted ${t.length} suggestions.`);draw()};
+for(const k in TABS)$('tabs').append(E('button',{type:'button',data:{k},ariaPressed:String(k===tab),onclick:()=>{tab=k;for(const b of $('tabs').children)b.ariaPressed=String(b.dataset.k===k);scrollTo(0,0);folders();draw()}}));
+(async()=>{try{const get=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};[G,M]=await Promise.all([get('review.json'),get('decisions.json')]);folders();draw()}catch{$('sum').textContent="Couldn't load the review. Reload the page to try again."}})();
+</script>
+</body>
+</html>
