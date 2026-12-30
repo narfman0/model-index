@@ -7,7 +7,7 @@ D=${D:-/media/data/other/model-index}
 ART=${ART:-/media/data/Media/Art}
 cd "$D/repo"
 export GIT_SSH_COMMAND="ssh -i $D/ssh/id_ed25519 -o IdentitiesOnly=yes"
-git pull -q --rebase
+git pull -q --rebase --autostash
 box() {
   docker run --rm --network none --user "$(id -u):$(id -g)" --cpus 6 --memory 6g \
     -v "$ART:/art:ro" -v "$D/cache:/cache" -v "$D/repo:/repo" -v "$D/review:/out" model-index nice python "/repo/indexer/$1"
