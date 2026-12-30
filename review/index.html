@@ -72,7 +72,7 @@ const decided=g=>g.cards.every(c=>M[c.p]);
 const suggest=g=>Object.fromEntries(g.cards.map(c=>[c.p,c.rm?'remove':'keep']));
 function sum(){
   const s=new Map;for(const g of G)for(const c of g.cards)if(M[c.p]==='remove')s.set(c.p,c.s);
-  $('sum').textContent=`${G.filter(g=>!decided(g)).length} of ${G.length} groups left · ${s.size} files marked for removal, ${size([...s.values()].reduce((a,b)=>a+b,0)||0)}`;
+  $('sum').textContent=`${G.filter(g=>!decided(g)).length} of ${G.length} groups left · ${s.size} files marked for removal${s.size?', '+size([...s.values()].reduce((a,b)=>a+b,0)):''}`;
   for(const b of $('tabs').children)b.textContent=`${TABS[b.dataset.k][0]} (${G.filter(g=>g.k===b.dataset.k&&!decided(g)).length})`;
   const n=todo().length;$('all').hidden=tab!=='same';$('all').disabled=!n;$('all').textContent=n?`Accept ${n} suggestions`:'No suggestions left';
 }
@@ -83,8 +83,11 @@ function group(g){
   const el=E('section'),row=E('div',{className:'row'});
   const paint=()=>[...row.children].forEach((c,i)=>{const m=M[g.cards[i].p]||'';c.dataset.m=m;c.querySelectorAll('.pick button').forEach(b=>b.ariaPressed=String(b.dataset.v===m))});
   const set=async(c,v)=>{
-    const left=g.cards.filter(x=>x!==c&&M[x.p]!=='remove').length;
-    if(g.k==='same'&&v==='remove'&&!left)return say('Keep at least one copy in this group.');
+    const stay=g.cards.filter(x=>x!==c&&M[x.p]!=='remove'),full=x=>x===g.cards[0]||x.eq;
+    if(g.k==='same'&&v==='remove'&&M[c.p]!=='remove'){
+      if(!stay.length)return say('Keep at least one copy in this group.');
+      if(!stay.some(x=>full(x)||x.id===c.id))return say('Keep this one: the others are missing some of its models.');
+    }
     const p=save({[c.p]:M[c.p]===v?null:v});paint();await p;paint()};
   for(const c of g.cards){
     const bits=c.p.replace(/\/$/,'').split('/'),name=bits.pop();

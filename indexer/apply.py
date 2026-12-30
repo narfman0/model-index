@@ -58,11 +58,10 @@ def main():
         for c in g["cards"]:
             if c["p"] not in gone:
                 continue
-            if g["k"] == "same" and not (c["rm"] and g["cards"][0]["p"] not in gone):
-                # Not covered by the copy that stays (or that copy is going too): fine only if a byte-identical one stays.
-                if not any(k["id"] == c["id"] for k in stay):
-                    skipped.append((c["p"], "no full copy would be left"))
-                    continue
+            # Covered by the group's first card (it holds everything), one equal to it, or a byte-identical file.
+            if g["k"] == "same" and not any(k is g["cards"][0] or k["eq"] or k["id"] == c["id"] for k in stay):
+                skipped.append((c["p"], "no full copy would be left"))
+                continue
             files = [c["p"] + f[0] for f in parts[c["id"][:20]]] if c["set"] else [c["p"]]
             bad = ""
             for f in files:

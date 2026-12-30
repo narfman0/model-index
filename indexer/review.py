@@ -209,7 +209,7 @@ def main():
                         if common and b and ext(next(iter(common))) == ".stl" and a / b < 0.7:
                             note.append(f"Matching parts have about {round(100 * a / b)}% of the detail of {os.path.basename(big['paths'][0].rstrip('/'))}")
                 out.append(dict(p=p, id=i, t=n["t"], o=n["o"], c=n["c"], u=n["u"], th=n["th"][:3], s=n["s"], d=n["d"], n=n["n"],
-                                x=n["docs"], note=note, rm=rem, bad=n["damaged"], set=n["set"]))
+                                x=n["docs"], note=note, rm=rem, eq=mode == "certain" and N[keep]["whole"] and n["keys"] == N[keep]["keys"], bad=n["damaged"], set=n["set"]))
         return out
 
     G = []
