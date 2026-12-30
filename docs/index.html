@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D model index</title>
+<meta name="description" content="A searchable list of 3D-print models with creators and SHA-256 hashes.">
+<style>
+:root{color-scheme:dark;--bg:#17181b;--panel:#222429;--tile:#26282e;--line:#3a3d44;--text:#e4e4e2;--dim:#a0a3aa;--accent:#e08a70}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);padding:14px 20px 12px;border-bottom:1px solid var(--line);z-index:2}
+.top{display:flex;gap:12px;align-items:baseline;margin-bottom:10px}
+h1{font-size:18px;margin:0}
+#count{color:var(--dim);font-size:14px}
+.bar{display:grid;gap:8px;grid-template-columns:minmax(220px,2fr) repeat(4,minmax(0,1fr))}
+input,select,button{font:inherit;color:inherit}
+input,select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:20px 16px;padding:20px}
+.card{min-width:0;padding:0;border:0;background:none;text-align:left;cursor:pointer;display:flex;flex-direction:column}
+.pic{display:grid;place-items:center;aspect-ratio:1;width:100%;background:var(--tile);border-radius:6px;overflow:hidden;color:var(--dim);font-size:13px}
+.pic img{width:100%;height:100%;object-fit:contain;display:block}
+.card:hover .pic{outline:1px solid var(--accent)}
+.name{display:block;font-size:14px;font-weight:600;margin-top:8px;overflow-wrap:anywhere}
+.meta{display:block;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+#empty{padding:40px 20px;color:var(--dim)}
+footer{padding:20px;color:var(--dim);font-size:13px;border-top:1px solid var(--line)}
+a{color:var(--accent)}
+dialog{width:min(860px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit}
+dialog::backdrop{background:rgb(0 0 0/.65)}
+.in{padding:18px 20px 22px}
+.dh{display:flex;gap:16px;justify-content:space-between;align-items:start}
+.dh h2{font-size:18px;margin:0 0 12px;overflow-wrap:anywhere}
+.btn{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.shots img{width:100%;aspect-ratio:1;object-fit:contain;background:var(--tile);border-radius:6px;display:block}
+.shots.solo{max-width:400px}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:16px 0}
+dt{color:var(--dim)}dd{margin:0;overflow-wrap:anywhere}
+.hash{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+code{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+h3{font-size:14px;margin:18px 0 6px}
+.files{list-style:none;margin:0;padding:0;font-size:13px}
+.files li{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px;padding:5px 0;border-top:1px solid var(--panel)}
+.files li.pt{grid-template-columns:56px minmax(0,1fr) max-content;align-items:center}
+.files img{width:56px;height:56px;object-fit:contain;background:var(--tile);border-radius:4px}
+.files span{overflow-wrap:anywhere}.files small,.files code{color:var(--dim);font-size:12px;display:block}
+@media(max-width:820px){header{position:static}.bar{grid-template-columns:1fr 1fr}.bar input{grid-column:1/-1}header,main{padding:14px}}
+@media(max-width:520px){main{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 10px}}
+@media(max-width:480px){dl{grid-template-columns:1fr;gap:0}dd{margin-bottom:8px}}
+</style>
+</head>
+<body>
+<header>
+<div class="top"><h1>3D model index</h1><span id="count" role="status">Loading</span></div>
+<div class="bar">
+<input id="q" type="search" aria-label="Search" placeholder="Search names, creators, files, hashes">
+<select id="g" aria-label="Collection"></select>
+<select id="f" aria-label="Faction or folder"></select>
+<select id="c" aria-label="Creator"></select>
+<select id="s" aria-label="Sort"><option value="">Sort by folder</option><option value="t">Name</option><option value="d">Newest</option><option value="z">Largest</option></select>
+</div>
+</header>
+<main id="m"></main>
+<p id="empty" hidden>Nothing matches. Clear a filter or try fewer words.</p>
+<footer>This page only lists models. The files aren't hosted here, and the models and pictures belong to their creators.</footer>
+<dialog id="dlg" aria-labelledby="dt"><div class="in" id="din"></div></dialog>
+<script>
+const $=i=>document.getElementById(i);
+const E=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.filter(x=>x!=null));return e};
+const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?Math.round(b/1e6)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
+const pic=t=>`thumbs/${t.slice(0,2)}/${t}.webp`;
+const flat=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[_+\-./]/g,' ');
+const LIC={cc:'Creative Commons Attribution','cc-nc':'Creative Commons Attribution-NonCommercial','cc-nc-nd':'Creative Commons Attribution-NonCommercial-NoDerivatives','cc-nc-sa':'Creative Commons Attribution-NonCommercial-ShareAlike','cc-sa':'Creative Commons Attribution-ShareAlike','cc-nd':'Creative Commons Attribution-NoDerivatives'};
+let D=[],F=null,shown=[],at=0;
+
+function options(sel,all,vals,cur){sel.replaceChildren(E('option',{value:'',textContent:all}),...vals.map(([v,n])=>E('option',{value:v,textContent:n==null?v:`${v} (${n})`})));sel.value=vals.some(v=>v[0]===cur)?cur:''}
+const tally=(l,k)=>{const m=new Map;for(const x of l)if(x[k])m.set(x[k],(m.get(x[k])||0)+1);return[...m]};
+
+function folders(){const g=$('g').value;options($('f'),'All folders',tally(D.filter(x=>!g||x.g===g),'f').sort((a,b)=>a[0].localeCompare(b[0])),$('f').value)}
+function creators(){
+  const cur=$('c').value,g=$('g').value,f=$('f').value,l=D.filter(x=>(!g||x.g===g)&&(!f||x.f===f));
+  options($('c'),'All creators',tally(l,'c').sort((a,b)=>a[0].localeCompare(b[0],undefined,{sensitivity:'base'})),cur);
+  const n=l.filter(x=>!x.c).length;
+  if(n){$('c').children[0].after(E('option',{value:'?',textContent:`Unknown creator (${n})`}));if(cur==='?')$('c').value='?'}
+}
+function card(x){
+  const img=x.th[0]?E('img',{src:pic(x.th[0]),alt:'',loading:'lazy',decoding:'async'}):'No picture';
+  const b=E('button',{type:'button',className:'card'},E('span',{className:'pic'},img),E('span',{className:'name',textContent:x.t}),
+    E('span',{className:'meta',textContent:x.c||'Unknown creator'}),
+    E('span',{className:'meta',textContent:[x.f||x.g,size(x.s),x.n>1?x.n+' files':''].filter(Boolean).join(' · ')}));
+  b.onclick=()=>{location.hash=x.id.slice(0,20)};return b;
+}
+function more(){const n=shown.slice(at,at+60);at+=n.length;$('m').append(...n.map(card));fill()}
+function fill(){if(at<shown.length&&scrollY+innerHeight>document.documentElement.scrollHeight-1500)more()}
+addEventListener('scroll',fill,{passive:true});addEventListener('resize',fill);
+function go(){
+  const w=flat($('q').value).split(/\s+/).filter(Boolean),g=$('g').value,f=$('f').value,c=$('c').value,s=$('s').value;
+  shown=D.filter(x=>(!g||x.g===g)&&(!f||x.f===f)&&(!c||(c==='?'?!x.c:x.c===c))&&w.every(k=>x.q.includes(k)||(x.i&&x.i.includes(k))));
+  if(s==='t')shown.sort((a,b)=>a.t.localeCompare(b.t));
+  if(s==='d')shown.sort((a,b)=>b.d.localeCompare(a.d));
+  if(s==='z')shown.sort((a,b)=>b.s-a.s);
+  at=0;$('m').replaceChildren();more();
+  $('empty').hidden=shown.length>0;
+  $('count').textContent=`${shown.length.toLocaleString()} of ${D.length.toLocaleString()}${shown.length?" · "+size(shown.reduce((n,x)=>n+x.s,0)):""}`;
+}
+function copy(text){const b=E('button',{type:'button',className:'btn',textContent:'Copy'});b.onclick=async()=>{try{await navigator.clipboard.writeText(text);b.textContent='Copied'}catch{b.textContent='Copy failed'}setTimeout(()=>b.textContent='Copy',1500)};return b}
+function detail(){
+  const x=location.hash.length>10&&D.find(x=>x.id.startsWith(location.hash.slice(1)));
+  if(!x){if($('dlg').open)$('dlg').close();return}
+  const close=E('button',{type:'button',className:'btn',textContent:'Close'});close.onclick=()=>$('dlg').close();
+  const loose=x.p[0].endsWith('/'),rows=[];
+  const row=(k,...v)=>rows.push(E('dt',{textContent:k}),E('dd',{},...v));
+  const how={readme:'from its readme',file:'from the file name',folder:'from the folder name','set by hand':''}[x.h];
+  row('Creator',x.c?x.c+(how?` (${how})`:''):'Unknown');
+  if(x.o)row('Original title',x.o);
+  if(x.u)row('Source',E('a',{href:x.u,textContent:x.u.replace(/^https?:\/\/(www\.)?/,''),rel:'noopener',target:'_blank'}));
+  if(x.l)row('License',LIC[x.l.toLowerCase()]||x.l);
+  row('Size',size(x.s)+(x.n>1?`, ${x.n.toLocaleString()} files`:''));
+  row(x.p.length>1?`Stored in ${x.p.length} places`:'Location',...x.p.map(p=>E('div',{textContent:p})));
+  row(loose?'Set ID':'SHA-256',E('div',{className:'hash'},E('code',{textContent:x.id}),copy(x.id)));
+  if(x.k==='render'||x.k==='nested')row('Pictures',x.k==='render'?'Rendered from the model files':'From an archive inside this one');
+  if(x.e)row('Note',x.e[0].toUpperCase()+x.e.slice(1));
+  const list=F&&F[x.id.slice(0,20)];
+  $('din').replaceChildren(E('div',{className:'dh'},E('h2',{id:'dt',textContent:x.t}),close),
+    ...(x.th.length?[E('div',{className:'shots'+(x.th.length===1?' solo':'')},...x.th.map(t=>E('img',{src:pic(t),alt:''})))]:[]),
+    E('dl',{},...rows),
+    ...(list?[E('h3',{textContent:loose?'Files':'Files inside'}),E('ul',{className:'files'},...list.map(f=>loose
+      ?E('li',{className:'pt'},f[3]?E('img',{src:pic(f[3]),alt:'',loading:'lazy'}):E('span'),E('span',{},f[0],E('code',{textContent:f[2]})),E('small',{textContent:size(f[1])}))
+      :E('li',{},E('span',{textContent:f[0]}),E('small',{textContent:size(f[1])}))),x.n>list.length?E('li',{textContent:`and ${x.n-list.length} more`}):null)]:[]));
+  if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0;
+}
+$('dlg').addEventListener('close',()=>{if(location.hash)history.replaceState(null,'',location.pathname+location.search)});
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').close()});
+addEventListener('hashchange',detail);
+let wait;$('q').oninput=()=>{clearTimeout(wait);wait=setTimeout(go,120)};
+$('g').onchange=()=>{folders();creators();go()};$('f').onchange=()=>{creators();go()};$('c').onchange=$('s').onchange=go;
+
+(async()=>{
+  try{
+    const get=async n=>{const r=await fetch(n);if(!r.ok)throw Error(r.status);return r.json()};
+    D=await get('catalog.json');
+    for(const x of D)x.q=flat([x.t,x.o,x.c,x.f,x.g,...x.p].filter(Boolean).join(' '))+' '+x.id;
+    options($('g'),'All collections',tally(D,'g'));folders();creators();go();detail();
+    F=await get('files.json');
+    for(const x of D){const l=F[x.id.slice(0,20)];if(l)x.i=flat(l.map(f=>f[0]).join(' '))+' '+l.map(f=>typeof f[2]==='string'?f[2]:'').join(' ')}
+    if($('q').value)go();if($('dlg').open)detail();
+  }catch(e){$('count').textContent="Couldn't load the index. Reload the page to try again."}
+})();
+</script>
+</body>
+</html>
