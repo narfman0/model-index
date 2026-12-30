@@ -143,6 +143,8 @@ def main():
                 for b in ids[k + 1:]:
                     cnt[(a, b)] += 1
     for (a, b), c in cnt.items():
+        if N[a]["f"] != N[b]["f"]:
+            continue
         small = min(len(names[a]), len(names[b]))
         if c / small >= 0.7 and (c >= 3 or len(names[a]) == len(names[b]) == c and N[a]["c"] == N[b]["c"]):
             pair[(a, b)].add("matching part names")
